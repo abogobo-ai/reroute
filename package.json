@@ -1,0 +1,1 @@
+{"description":"Pickup routing for community waste banks (bank sampah). Arbiter Hacks V1, Theme Track: Rethinking Waste.","name":"reroute","private":true,"scripts":{"start":"node server.mjs","test":"node tests/solver.test.mjs"},"type":"module","version":"0.1.0"}
