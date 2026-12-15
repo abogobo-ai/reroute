@@ -35,7 +35,7 @@ Routing jemputan untuk bank sampah komunitas: request jemput (rumah/warung, kg, 
 - Repo git lokal ter-commit (belum ada remote/push).
 
 ## Sisa kerja + jadwal sampai 21 Des 12:00 WIB
-1. **15–16 Des** — polish UI: animasi rute saat optimise, panel perbandingan before/after berdampingan, mode "hari sibuk" (40 request) untuk demo skala, ekspor rute ke teks WhatsApp per kolektor (feasibility!). Tambah test kasus tepi.
+1. ~~**15–16 Des** — polish UI~~ **SELESAI 16 Des pagi**: animasi draw-on rute + nomor urut stop di peta, panel before/after (bar unplanned vs plan), mode "Busy day" 40 request deterministik (209,1 → 47,6 km, −77,2%, 302 kg, semua terlayani), ekspor sheet rute WhatsApp per kolektor + copy-all (`src/export.js`, ter-test), test kasus tepi (hari kosong, muatan tunggal > kapasitas, semua di depot, busy day). `npm test` lulus; UI diverifikasi Playwright nol page-error, screenshot `media/02-optimised.png` diperbarui + `media/04-busy-day.png` baru.
 2. **17 Des** — push repo publik GitHub abogobo-ai + deploy GitHub Pages (URL live untuk juri; syarat resmi tidak mewajibkan live link, tapi membantu Presentation/Feasibility). Cek track terpilih di Devpost = Theme.
 3. **18 Des** — rekam video demo 2–3 menit (narasi Inggris, alur: masalah bank sampah → request masuk → unplanned 95 km → optimise 41 km → tambah request live → impact). Upload YouTube unlisted.
 4. **19 Des** — tulis deskripsi Devpost (what/how/next + paragraf Theme), galeri screenshot final, submit. JANGAN mepet 21 Des.

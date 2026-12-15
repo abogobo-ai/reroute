@@ -1,4 +1,5 @@
-import { DEPOT, COLLECTORS, MATERIALS, SEED_PICKUPS } from "./data.js";
+import { DEPOT, COLLECTORS, MATERIALS, SEED_PICKUPS, busyDayPickups } from "./data.js";
+import { formatRouteMessage, formatAllMessages } from "./export.js";
 import { naivePlan, optimisePlan, impact } from "./solver.js";
 
 const SCALE = 100; // px per km in the SVG viewBox
@@ -39,10 +40,20 @@ function renderMap() {
     plan.routes.forEach((route, i) => {
       if (!route.stops.length) return;
       const pts = [DEPOT, ...route.stops, DEPOT].map((s) => `${X(s.x)},${Y(s.y)}`).join(" ");
-      map.appendChild(svgEl("polyline", {
+      const line = svgEl("polyline", {
         points: pts, fill: "none", stroke: RAW[i % RAW.length],
-        "stroke-width": 4, "stroke-linejoin": "round", opacity: 0.9,
-      }));
+        "stroke-width": 4, "stroke-linejoin": "round", opacity: 0.9, class: "route-line",
+      });
+      map.appendChild(line);
+      // Draw-on animation: dash the full path length, then release it.
+      requestAnimationFrame(() => {
+        const len = line.getTotalLength();
+        line.style.strokeDasharray = len;
+        line.style.strokeDashoffset = len;
+        line.getBoundingClientRect();
+        line.style.transition = `stroke-dashoffset ${Math.min(1600, 500 + len)}ms ease ${i * 180}ms`;
+        line.style.strokeDashoffset = "0";
+      });
     });
   }
   // pickup dots sized by kg
@@ -60,6 +71,12 @@ function renderMap() {
     c.appendChild(t);
     map.appendChild(c);
   }
+  if (plan) plan.routes.forEach((r) => r.stops.forEach((s, k) => {
+    const n = svgEl("text", { x: X(s.x), y: Y(s.y) + 6, "text-anchor": "middle",
+      fill: "#0c1a14", "font-size": 17, "font-weight": 800, class: "stop-num" });
+    n.textContent = k + 1;
+    map.appendChild(n);
+  }));
   // depot
   map.appendChild(svgEl("rect", { x: -14, y: -14, width: 28, height: 28, rx: 6, fill: "#ffffff", stroke: "#0c1a14", "stroke-width": 2 }));
   const label = svgEl("text", { x: 20, y: 6, fill: "#eaf5ee", "font-size": 22, "font-weight": 700 });
@@ -110,7 +127,9 @@ function renderRoutes() {
       <h3><span class="dot" style="background:${RAW[i % RAW.length]}"></span>${r.collector.name} · ${r.collector.vehicle}</h3>
       <div class="meta">${r.stops.length} stops · ${fmt(r.loadKg, 0)} / ${r.collector.capacityKg} kg · ${fmt(r.distanceKm)} km</div>
       <ol>${r.stops.map((s) => `<li>${s.name} <span class="muted">(${s.kg} kg ${s.material})</span></li>`).join("") || "<li class='muted'>no stops</li>"}</ol>
+      ${r.stops.length ? `<button class="ghost small wa-copy" data-route="${i}">Copy WhatsApp route sheet</button>` : ""}
     </div>`).join("") +
+    (plan.routes.some((r) => r.stops.length) ? `<button class="ghost small wa-copy" data-route="all">Copy all route sheets</button> <span class="muted" id="wa-note"></span>` : "") +
     (plan.unassigned.length ? `<p class="muted">⚠ ${plan.unassigned.length} request(s) exceed today's fleet capacity and roll to tomorrow.</p>` : "");
 }
 
@@ -123,16 +142,48 @@ function renderRequests() {
     b.addEventListener("click", () => { pickups = pickups.filter((p) => p.id !== b.dataset.remove); plan = null; mode = "none"; render(); }));
 }
 
+function renderCompare() {
+  const box = $("#compare");
+  if (mode !== "optimised" || !plan) { box.hidden = true; box.innerHTML = ""; return; }
+  const base = naivePlan(DEPOT, pickups, COLLECTORS);
+  const imp = impact(plan, base);
+  const maxKm = Math.max(base.totalDistanceKm, plan.totalDistanceKm, 1);
+  const bar = (label, km, cls) => `
+    <div class="cmp-row"><span>${label}</span>
+      <div class="cmp-track"><div class="cmp-fill ${cls}" style="width:${(km / maxKm) * 100}%"></div></div>
+      <b>${fmt(km)} km</b></div>`;
+  box.hidden = false;
+  box.innerHTML = `<h2>Before / after — same ${pickups.length} requests, same collectors</h2>
+    ${bar("Unplanned dispatch", base.totalDistanceKm, "bad")}
+    ${bar("ReRoute plan", plan.totalDistanceKm, "good")}
+    <p class="muted">-${fmt(imp.kmSaved)} km (-${fmt(imp.pctSaved, 0)}%) · ~${fmt(imp.co2SavedKg)} kg CO2 not emitted by routing alone ·
+    ${fmt(imp.divertedKg, 0)} kg diverted from landfill today. Estimates, for relative comparison.</p>`;
+}
+
+async function copyText(text, note) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t);
+    t.select(); document.execCommand("copy"); t.remove(); }
+  const el = $("#wa-note"); if (el) el.textContent = note;
+}
+
 function render() {
   const badge = $("#map-mode");
   badge.textContent = mode === "optimised" ? "optimised plan" : mode === "naive" ? "unplanned dispatch" : "not planned yet";
   badge.classList.toggle("good", mode === "optimised");
-  renderMap(); renderStats(); renderRoutes(); renderRequests();
+  renderMap(); renderStats(); renderCompare(); renderRoutes(); renderRequests();
+  document.querySelectorAll(".wa-copy").forEach((b) => b.addEventListener("click", () =>
+    copyText(b.dataset.route === "all" ? formatAllMessages(plan, DEPOT.name)
+      : formatRouteMessage(plan.routes[Number(b.dataset.route)], DEPOT.name),
+      "Copied - paste into the collector's WhatsApp chat.")));
 }
 
 $("#btn-optimise").addEventListener("click", () => { plan = optimisePlan(DEPOT, pickups, COLLECTORS); mode = "optimised"; render(); });
 $("#btn-naive").addEventListener("click", () => { plan = naivePlan(DEPOT, pickups, COLLECTORS); mode = "naive"; render(); });
-$("#btn-reset").addEventListener("click", () => { pickups = SEED_PICKUPS.map((p) => ({ ...p })); plan = null; mode = "none"; render(); });
+$("#btn-reset").addEventListener("click", () => { pickups = SEED_PICKUPS.map((p) => ({ ...p })); plan = null; mode = "none";
+  $("#map-title").textContent = "Today's pickups - Kartasura, Sukoharjo"; render(); });
+$("#btn-busy").addEventListener("click", () => { pickups = busyDayPickups(); plan = null; mode = "none";
+  $("#map-title").textContent = "Busy day - 40 pickups after a clean-up drive"; render(); });
 
 $("#add-form").addEventListener("submit", (e) => {
   e.preventDefault();

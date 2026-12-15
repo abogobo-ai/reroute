@@ -37,3 +37,30 @@ export const SEED_PICKUPS = [
   p("Minimarket gate", -4.4, -2.9, 24, "Cardboard"),
   p("Pondok pesantren", 1.5, 4.6, 21, "Mixed plastic"),
 ];
+
+// Busy-day scenario: 40 requests (a Saturday after a neighbourhood clean-up
+// drive). Deterministic seeded generator so demo numbers reproduce exactly.
+// Total load is kept inside fleet capacity (370 kg) so the demo shows a full
+// same-day service, just at scale.
+export function busyDayPickups() {
+  let seed = 20261216;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const kinds = ["Warung", "Kos", "Rumah", "Toko", "Laundry", "Kafe", "Bengkel", "Sekolah", "Masjid", "Apotek"];
+  const names = ["Melati", "Anggrek", "Berkah", "Senja", "Kilat", "Jaya", "Sehat", "Baru", "Makmur", "Sari",
+    "Utama", "Raya", "Indah", "Lestari", "Murni", "Cahaya", "Fajar", "Bumi", "Asri", "Permata"];
+  // Four neighbourhood clusters around the depot, like real RT/RW groupings.
+  const clusters = [[2.6, 2.2], [-2.8, 1.8], [-1.6, -3.0], [3.2, -1.6]];
+  const out = [];
+  for (let i = 0; i < 40; i++) {
+    const [cx, cy] = clusters[i % clusters.length];
+    out.push({
+      id: "b" + (i + 1),
+      name: `${kinds[Math.floor(rnd() * kinds.length)]} ${names[Math.floor(rnd() * names.length)]}`,
+      x: Math.round((cx + (rnd() - 0.5) * 2.6) * 10) / 10,
+      y: Math.round((cy + (rnd() - 0.5) * 2.6) * 10) / 10,
+      kg: 4 + Math.floor(rnd() * 9), // 4–12 kg, avg 8 → ~320 kg total
+      material: MATERIALS[Math.floor(rnd() * MATERIALS.length)],
+    });
+  }
+  return out;
+}
